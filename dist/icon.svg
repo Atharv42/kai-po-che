@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171547" />
+      <stop offset="65%" stop-color="#5b2166" />
+      <stop offset="100%" stop-color="#ea580c" />
+    </linearGradient>
+    <linearGradient id="kite" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="55%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="388" cy="118" r="34" fill="#fef3c7" opacity="0.92" />
+  <path d="M180 492 Q210 385 256 266" stroke="#fef9c3" stroke-width="6" fill="none" opacity="0.85" />
+  <polygon points="256,374 224,424 288,424" fill="#0d9488" />
+  <polygon points="256,74 396,216 256,380 116,216" fill="url(#kite)" stroke="#fef9c3" stroke-width="10" stroke-linejoin="round" />
+  <polygon points="256,74 358,216 256,282 154,216" fill="#fde047" />
+  <polygon points="256,142 322,216 256,296 190,216" fill="#e11d48" />
+  <line x1="256" y1="78" x2="256" y2="376" stroke="#78350f" stroke-width="6" opacity="0.7" />
+  <path d="M120 216 Q256 144 392 216" fill="none" stroke="#78350f" stroke-width="6" opacity="0.7" />
+</svg>

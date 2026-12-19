@@ -9,7 +9,9 @@ import {
 } from '../data/catalog';
 import {
   isStageUnlocked,
+  loadCustomDesign,
   loadProgress,
+  saveCustomDesign,
   saveProgress,
 } from '../data/storage';
 import { THEMES } from '../data/themes';
@@ -17,6 +19,7 @@ import type {
   AIPersonality,
   BannerEvent,
   CareerStage,
+  CustomKiteDesign,
   FirkiId,
   Firework,
   FloatingCallout,
@@ -68,6 +71,7 @@ export class GameEngine {
   private onProgress: ProgressListener;
 
   private progress: PlayerProgress;
+  private customDesign: CustomKiteDesign;
   private screen: ScreenState = 'title';
   private mode: GameMode = 'quick_duel';
   private themeId: ThemeId = 'ahmedabad';
@@ -159,6 +163,7 @@ export class GameEngine {
     this.onHud = onHud;
     this.onProgress = onProgress;
     this.progress = loadProgress();
+    this.customDesign = loadCustomDesign();
     this.sound = new SoundEngine(this.progress.muted);
 
     this.setupResize();
@@ -431,6 +436,17 @@ export class GameEngine {
     this.emitHud();
   }
 
+  public getCustomDesign(): CustomKiteDesign {
+    return { ...this.customDesign };
+  }
+
+  public setCustomDesign(design: CustomKiteDesign): CustomKiteDesign {
+    this.customDesign = saveCustomDesign(design);
+    this.sound.playCoinPickup();
+    this.emitHud();
+    return { ...this.customDesign };
+  }
+
   public startChhatDuelRound(
     room: RoomStatePayload,
     mySlot: PlayerSlot,
@@ -487,7 +503,9 @@ export class GameEngine {
       myAnchor.spawnX,
       myAnchor.spawnY,
       'tactician',
-      1.0
+      1.0,
+      undefined,
+      me?.loadout.customDesign ?? this.customDesign
     );
 
     const oppKiteId = opp?.loadout.kiteId ?? 'patang';
@@ -508,7 +526,8 @@ export class GameEngine {
       oppAnchor.spawnY,
       'tactician',
       1.0,
-      oppPalette
+      oppPalette,
+      opp?.loadout.customDesign
     );
 
     this.kites = mySlot === 0 ? [myKite, oppKite] : [oppKite, myKite];
@@ -723,7 +742,11 @@ export class GameEngine {
           myRematchReady: Boolean(me?.rematchReady),
           opponentRematchReady: Boolean(opp?.rematchReady),
           opponentConnected: Boolean(opp?.connected),
+          winningKiteId: (iWonMatch ? me?.loadout.kiteId : opp?.loadout.kiteId) ?? this.progress.equippedKite,
+          winningDesign: iWonMatch ? (me?.loadout.customDesign ?? this.customDesign) : opp?.loadout.customDesign,
         },
+        cardKiteId: this.progress.equippedKite,
+        cardDesign: { ...this.customDesign },
       };
       this.pendingResultTimer = 2.05;
     } else if (winner) {
@@ -1049,7 +1072,8 @@ export class GameEngine {
     y: number,
     personality: AIPersonality,
     aiSkill: number,
-    customColors?: { primary: string; secondary: string; accent: string; tail: string }
+    customColors?: { primary: string; secondary: string; accent: string; tail: string },
+    customDesign?: CustomKiteDesign
   ): KiteEntity {
     const spec = KITE_CATALOG[kiteId];
     const manjha = MANJHA_CATALOG[manjhaId];
@@ -1066,6 +1090,7 @@ export class GameEngine {
       manjha,
       firki,
       colors: customColors ?? { ...spec.palette },
+      customDesign: customDesign ?? (isPlayer ? { ...this.customDesign } : undefined),
       x,
       y,
       vx: 0,
@@ -1114,6 +1139,7 @@ export class GameEngine {
       this.screen === 'title' ||
       this.screen === 'career' ||
       this.screen === 'shop' ||
+      this.screen === 'studio' ||
       this.screen === 'friends_lobby';
 
     if (this.screen === 'paused') {
@@ -1706,6 +1732,8 @@ export class GameEngine {
       objectives,
       starsEarned,
       newHighScore,
+      cardKiteId: this.progress.equippedKite,
+      cardDesign: { ...this.customDesign },
     };
     this.screen = 'result';
     this.emitHud();

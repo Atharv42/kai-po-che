@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Globe,
   Link2,
   Loader2,
   MessageCircle,
@@ -20,12 +21,17 @@ import type {
   PlayerSlot,
   RoomPlayerInfo,
   RoomStatePayload,
+  ServerStatsPayload,
 } from '../types/multiplayer';
 import { KitePreviewSvg } from './KitePreviewSvg';
 
 interface Props {
   connected: boolean;
   pingMs: number;
+  serverStats: ServerStatsPayload;
+  queueing: boolean;
+  queueElapsedSec: number;
+  connectingElapsedSec: number;
   room: RoomStatePayload | null;
   mySlot: PlayerSlot | null;
   nickname: string;
@@ -34,6 +40,9 @@ interface Props {
   error: string | null;
   busy: boolean;
   onNicknameChange: (name: string) => void;
+  onFindPublicMatch: () => void;
+  onCancelQueue: () => void;
+  onFallbackAiDuel: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
   onUpdateSettings: (settings: { themeId?: ThemeId; format?: MatchFormat }) => void;
@@ -45,6 +54,10 @@ interface Props {
 export function FriendsLobbyModal({
   connected,
   pingMs,
+  serverStats,
+  queueing,
+  queueElapsedSec,
+  connectingElapsedSec,
   room,
   mySlot,
   nickname,
@@ -53,6 +66,9 @@ export function FriendsLobbyModal({
   error,
   busy,
   onNicknameChange,
+  onFindPublicMatch,
+  onCancelQueue,
+  onFallbackAiDuel,
   onCreateRoom,
   onJoinRoom,
   onUpdateSettings,
@@ -120,12 +136,18 @@ export function FriendsLobbyModal({
               <h2 className="font-display text-2xl leading-none font-extrabold text-amber-300">
                 Chhat Duel (1v1 Friends)
               </h2>
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] font-bold">
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold">
                 {connected ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
-                    <Wifi className="h-3 w-3" />
-                    Live {pingMs > 0 ? `· ${pingMs} ms` : ''}
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1 text-emerald-300">
+                      <Wifi className="h-3 w-3" />
+                      Live {pingMs > 0 ? `· ${pingMs} ms` : ''}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-amber-200">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      {Math.max(1, serverStats.onlineCount)} player{Math.max(1, serverStats.onlineCount) === 1 ? '' : 's'} flying right now
+                    </span>
+                  </>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-rose-300">
                     <WifiOff className="h-3 w-3" />
@@ -138,6 +160,7 @@ export function FriendsLobbyModal({
 
           <button
             onClick={() => {
+              if (queueing) onCancelQueue();
               if (room) onLeaveRoom();
               onClose();
             }}
@@ -184,6 +207,83 @@ export function FriendsLobbyModal({
                   {error}
                 </div>
               )}
+
+              {/* Friendly Render Cold-Start Wake-Up Notice (>3s connecting) */}
+              {!connected && connectingElapsedSec >= 3 && (
+                <div className="flex items-center gap-3 rounded-2xl border border-amber-300/45 bg-amber-500/15 px-4 py-3 text-left">
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-amber-300" />
+                  <div className="text-xs">
+                    <div className="font-extrabold text-amber-200">
+                      Waking up the rooftop server (~30s on first launch)...
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-semibold text-white/75">
+                      Elapsed: {connectingElapsedSec}s — free hosting sleeps when idle, hang tight!
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Public Quick-Match Hero Card / Searching State */}
+              <div className="rounded-2xl border border-fuchsia-300/40 bg-gradient-to-r from-fuchsia-600/20 via-indigo-900/55 to-amber-500/20 p-4">
+                {queueing ? (
+                  <div className="flex flex-col items-center gap-2.5 text-center sm:flex-row sm:justify-between sm:text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-slate-950/70">
+                        <Loader2 className="h-5 w-5 animate-spin text-amber-300" />
+                      </div>
+                      <div>
+                        <div className="font-display text-xl leading-tight font-extrabold text-white">
+                          Searching the skies...
+                        </div>
+                        <div className="text-[11px] font-semibold text-amber-200/85">
+                          Elapsed: {queueElapsedSec}s · {serverStats.queueingCount} in queue
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {queueElapsedSec >= 20 && (
+                        <button
+                          onClick={onFallbackAiDuel}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow transition hover:scale-105"
+                        >
+                          <Swords className="h-3.5 w-3.5" />
+                          Duel AI Ustad Instead
+                        </button>
+                      )}
+                      <button
+                        onClick={onCancelQueue}
+                        className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-widest text-fuchsia-200 uppercase">
+                        <Globe className="h-3.5 w-3.5 text-amber-300" />
+                        Public Quick-Match
+                      </div>
+                      <h3 className="font-display mt-0.5 text-xl leading-tight font-extrabold text-white">
+                        Find Public Opponent
+                      </h3>
+                      <p className="text-[11px] text-white/75">
+                        Auto-pair into a live 1v1 duel across a random rooftop arena.
+                      </p>
+                    </div>
+                    <button
+                      onClick={onFindPublicMatch}
+                      disabled={!connected || busy}
+                      className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-400 via-amber-400 to-orange-500 px-5 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    >
+                      <Globe className="h-4 w-4" />
+                      Find Match
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {/* Create Room Card */}

@@ -2,6 +2,7 @@ import {
   Coins,
   Crown,
   Map,
+  Palette,
   ShoppingBag,
   Sparkles,
   Swords,
@@ -22,6 +23,7 @@ interface Props {
   onOpenCareer: () => void;
   onBattleRoyale: () => void;
   onOpenShop: () => void;
+  onOpenStudio: () => void;
   onToggleMute: () => void;
 }
 
@@ -34,6 +36,7 @@ export function TitleScreen({
   onOpenCareer,
   onBattleRoyale,
   onOpenShop,
+  onOpenStudio,
   onToggleMute,
 }: Props) {
   const subtitleEnding =
@@ -66,13 +69,22 @@ export function TitleScreen({
           )}
         </div>
 
-        <button
-          onClick={onToggleMute}
-          className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-slate-950/55 text-white backdrop-blur-md transition hover:scale-105 hover:bg-slate-900/75"
-          aria-label={progress.muted ? 'Unmute audio' : 'Mute audio'}
-        >
-          {progress.muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-amber-300" />}
-        </button>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            onClick={onOpenStudio}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-fuchsia-300/45 bg-slate-950/60 px-3.5 text-xs font-extrabold text-fuchsia-200 backdrop-blur-md transition hover:scale-105 hover:bg-slate-900/80"
+          >
+            <Palette className="h-4 w-4 text-amber-300" />
+            <span>Kite Studio</span>
+          </button>
+          <button
+            onClick={onToggleMute}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-slate-950/55 text-white backdrop-blur-md transition hover:scale-105 hover:bg-slate-900/75"
+            aria-label={progress.muted ? 'Unmute audio' : 'Mute audio'}
+          >
+            {progress.muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4 text-amber-300" />}
+          </button>
+        </div>
       </div>
 
       {/* Center Hero Title & Mode Triggers */}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Coins, Disc3, Sparkles, Wind, X } from 'lucide-react';
+import { Check, Coins, Disc3, Palette, Sparkles, Wind, X } from 'lucide-react';
 import { FIRKI_LIST, KITE_LIST, MANJHA_LIST } from '../data/catalog';
 import type { FirkiId, KiteId, ManjhaId, PlayerProgress } from '../types/game';
 import { KitePreviewSvg } from './KitePreviewSvg';
@@ -11,6 +11,7 @@ interface Props {
   onBuyOrEquipKite: (id: KiteId) => boolean;
   onBuyOrEquipManjha: (id: ManjhaId) => boolean;
   onBuyOrEquipFirki: (id: FirkiId) => boolean;
+  onOpenStudio: () => void;
   onClose: () => void;
 }
 
@@ -19,6 +20,7 @@ export function ShopModal({
   onBuyOrEquipKite,
   onBuyOrEquipManjha,
   onBuyOrEquipFirki,
+  onOpenStudio,
   onClose,
 }: Props) {
   const [tab, setTab] = useState<Tab>('kites');
@@ -37,6 +39,13 @@ export function ShopModal({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={onOpenStudio}
+              className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-300/45 bg-fuchsia-500/15 px-3 py-1.5 text-xs font-extrabold text-fuchsia-200 transition hover:bg-fuchsia-500/25"
+            >
+              <Palette className="h-3.5 w-3.5 text-amber-300" />
+              Customize
+            </button>
             <div className="flex items-center gap-1.5 rounded-full border border-amber-300/45 bg-amber-500/15 px-3.5 py-1.5 text-sm font-extrabold text-amber-200">
               <Coins className="h-4 w-4 text-amber-400" />
               {progress.coins}

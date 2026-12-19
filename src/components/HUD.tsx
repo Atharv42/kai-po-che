@@ -52,7 +52,7 @@ export function HUD({
           : 'from-yellow-100 via-amber-300 to-orange-400';
 
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-2.5 sm:p-4">
+    <div className="safe-pad pointer-events-none absolute inset-0 flex flex-col justify-between">
       {/* Top Container: Top Bar + Compact Mobile Pech/Objective Strip (anchored top, never collides with center banner!) */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">

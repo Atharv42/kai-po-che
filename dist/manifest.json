@@ -1,0 +1,19 @@
+{
+  "name": "Kai Po Che! — Indian Kite-Fighting",
+  "short_name": "Kai Po Che!",
+  "description": "Real-time 1v1 Indian kite-fighting across Ahmedabad Pols, Old Delhi & Jaipur Uttarayan Night.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090920",
+  "theme_color": "#1e1b4b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

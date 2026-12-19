@@ -1,5 +1,6 @@
 import type {
   ControlTactic,
+  CustomKiteDesign,
   FirkiId,
   KiteId,
   ManjhaId,
@@ -34,6 +35,20 @@ export interface PlayerLoadout {
   kiteId: KiteId;
   manjhaId: ManjhaId;
   firkiId: FirkiId;
+  customDesign?: CustomKiteDesign;
+}
+
+export interface ServerStatsPayload {
+  onlineCount: number;
+  queueingCount: number;
+  activeRooms: number;
+}
+
+export interface QueueMatchedPayload {
+  code: string;
+  slot: PlayerSlot;
+  room: RoomStatePayload;
+  opponentName: string;
 }
 
 export interface RoomPlayerInfo {

@@ -38,8 +38,8 @@ export function updateKiteTail(kite: KiteEntity, wind: WindState, dt: number): v
     p.y = prev.y + (dy / d) * segLen;
   }
 
-  // Hanging lantern pendulum physics for Tukkal
-  if (kite.spec.hasLantern) {
+  // Hanging lantern pendulum physics for Tukkal or custom lantern tail
+  if (kite.spec.hasLantern || kite.customDesign?.tailStyle === 'lantern') {
     const targetHang = clamp(-kite.vx * 0.0022 + wx * 0.0018, -0.58, 0.58);
     const spring = (targetHang - kite.lanternAngle) * 18;
     kite.lanternAngVel += spring * dt;

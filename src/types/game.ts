@@ -1,6 +1,16 @@
 export type ThemeId = 'ahmedabad' | 'delhi' | 'jaipur';
 export type GameMode = 'quick_duel' | 'career' | 'battle_royale' | 'chhat_duel';
-export type ScreenState = 'title' | 'career' | 'shop' | 'friends_lobby' | 'playing' | 'paused' | 'result';
+export type ScreenState = 'title' | 'career' | 'shop' | 'studio' | 'friends_lobby' | 'playing' | 'paused' | 'result';
+export type KitePatternStyle = 'diamond' | 'stripes' | 'sunburst' | 'polka' | 'tricolor';
+export type KiteTailStyle = 'ribbon' | 'tassels' | 'lantern';
+
+export interface CustomKiteDesign {
+  primaryColor: string;
+  secondaryColor: string;
+  pattern: KitePatternStyle;
+  tailStyle: KiteTailStyle;
+  slogan: string;
+}
 export type KiteId = 'aadhi' | 'patang' | 'guddi' | 'tukkal';
 export type ManjhaId = 'saddi' | 'surti' | 'bareilly';
 export type FirkiId = 'bamboo' | 'steel' | 'lac';
@@ -158,6 +168,7 @@ export interface KiteEntity {
     accent: string;
     tail: string;
   };
+  customDesign?: CustomKiteDesign;
   x: number;
   y: number;
   vx: number;
@@ -327,7 +338,11 @@ export interface MatchResult {
     myRematchReady: boolean;
     opponentRematchReady: boolean;
     opponentConnected: boolean;
+    winningDesign?: CustomKiteDesign;
+    winningKiteId?: KiteId;
   };
+  cardKiteId?: KiteId;
+  cardDesign?: CustomKiteDesign;
 }
 
 export interface HUDSnapshot {

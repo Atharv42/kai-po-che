@@ -1,4 +1,5 @@
 import { THEMES, type ThemePalette } from '../data/themes';
+import { drawStyledKiteBody } from './kiteArt';
 import type {
   Firework,
   FloatingCallout,
@@ -987,7 +988,7 @@ export class GameRenderer {
     // 1. Floating fluttering tail ribbons (world space)
     if (kite.tailPoints.length > 1) {
       ctx.save();
-      ctx.strokeStyle = tail;
+      ctx.strokeStyle = kite.customDesign?.secondaryColor ?? tail;
       ctx.lineWidth = 4.2 * kite.spec.scale;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -998,9 +999,9 @@ export class GameRenderer {
       }
       ctx.stroke();
 
-      // Secondary accent streamer on Guddi
-      if (kite.kiteId === 'guddi') {
-        ctx.strokeStyle = accent;
+      // Secondary accent streamer on Guddi or tassels tail
+      if (kite.kiteId === 'guddi' || kite.customDesign?.tailStyle === 'tassels') {
+        ctx.strokeStyle = kite.customDesign?.primaryColor ?? accent;
         ctx.lineWidth = 2.0;
         ctx.stroke();
       }
@@ -1047,8 +1048,8 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // Glowing lantern halo for Tukkal in Jaipur Night (and subtle warm glow at sunset)
-    if (kite.spec.hasLantern) {
+    // Glowing lantern halo for Tukkal or custom lantern tail in Jaipur Night (and soft glow at dusk/day)
+    if (kite.spec.hasLantern || kite.customDesign?.tailStyle === 'lantern') {
       const lx = Math.sin(kite.lanternAngle) * 18;
       const ly = s * 1.25 + Math.cos(kite.lanternAngle) * 10;
       const glowR = theme.isNight ? 66 : 36;
@@ -1078,108 +1079,29 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Rotate so +X points along kite nose (we draw nose pointing +X)
+    // Rotate so +X points along kite nose (shared helper renders custom designs, slogans, patterns!)
     ctx.rotate(kite.angle);
-
-    // Classic Indian diamond Patang body (slightly wider shoulder forward)
-    const wingW = kite.kiteId === 'aadhi' ? s * 0.84 : kite.kiteId === 'guddi' ? s * 1.05 : s * 0.96;
-    const tipX = s * 1.05;
-    const tailX = -s * 0.95;
-    const shoulderX = s * 0.14;
-
-    // Kite paper silhouette
-    ctx.beginPath();
-    ctx.moveTo(tipX, 0);
-    ctx.lineTo(shoulderX, -wingW);
-    ctx.lineTo(tailX, 0);
-    ctx.lineTo(shoulderX, wingW);
-    ctx.closePath();
-    ctx.fillStyle = primary;
-    ctx.fill();
-
-    // Decorative authentic geometric inner bands
-    ctx.save();
-    ctx.clip();
-    // Secondary diagonal/wing band
-    ctx.fillStyle = secondary;
-    ctx.beginPath();
-    ctx.moveTo(tipX, 0);
-    ctx.lineTo(shoulderX - s * 0.05, -wingW);
-    ctx.lineTo(-s * 0.18, 0);
-    ctx.lineTo(shoulderX - s * 0.05, wingW);
-    ctx.closePath();
-    ctx.fill();
-
-    // Accent diamond centerpiece
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.moveTo(s * 0.56, 0);
-    ctx.lineTo(s * 0.1, -wingW * 0.36);
-    ctx.lineTo(-s * 0.35, 0);
-    ctx.lineTo(s * 0.1, wingW * 0.36);
-    ctx.closePath();
-    ctx.fill();
-
-    // Extra side stripes for Guddi & Tukkal
-    if (kite.kiteId === 'tukkal') {
-      ctx.fillStyle = primary;
-      ctx.beginPath();
-      ctx.arc(s * 0.1, 0, s * 0.22, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Crisp outer rim stroke
-    ctx.beginPath();
-    ctx.moveTo(tipX, 0);
-    ctx.lineTo(shoulderX, -wingW);
-    ctx.lineTo(tailX, 0);
-    ctx.lineTo(shoulderX, wingW);
-    ctx.closePath();
-    ctx.strokeStyle = kite.isPlayer ? '#fef9c3' : 'rgba(15,23,42,0.45)';
-    ctx.lineWidth = kite.isPlayer ? 2.1 : 1.3;
-    ctx.stroke();
-
-    // Bamboo spine (thar)
-    ctx.strokeStyle = 'rgba(120, 53, 15, 0.75)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(tipX - 2, 0);
-    ctx.lineTo(tailX + 2, 0);
-    ctx.stroke();
-
-    // Curved bamboo kamani cross-bow spar
-    ctx.beginPath();
-    ctx.moveTo(shoulderX, -wingW + 1);
-    ctx.quadraticCurveTo(s * 0.58, 0, shoulderX, wingW - 1);
-    ctx.stroke();
-
-    // Traditional triangular paper tail (poochh)
-    ctx.fillStyle = tail;
-    ctx.beginPath();
-    ctx.moveTo(tailX + 2, 0);
-    ctx.lineTo(tailX - s * 0.38, -s * 0.26);
-    ctx.lineTo(tailX - s * 0.38, s * 0.26);
-    ctx.closePath();
-    ctx.fill();
-
-    // Corner tassels on Guddi
-    if (kite.kiteId === 'guddi') {
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.arc(shoulderX - 2, -wingW, 3.2, 0, Math.PI * 2);
-      ctx.arc(shoulderX - 2, wingW, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    drawStyledKiteBody(ctx, {
+      kiteId: kite.kiteId,
+      size: s,
+      primary,
+      secondary,
+      accent,
+      tail,
+      customDesign: kite.customDesign,
+      strokeColor: kite.isPlayer ? '#fef9c3' : 'rgba(15,23,42,0.45)',
+      strokeWidth: kite.isPlayer ? 2.1 : 1.3,
+    });
 
     // Subtle flash on snag/clash start
     if (kite.flashTimer > 0) {
+      const wingW = kite.kiteId === 'aadhi' ? s * 0.84 : kite.kiteId === 'guddi' ? s * 1.05 : s * 0.96;
       ctx.fillStyle = `rgba(255,255,255,${kite.flashTimer * 1.4})`;
       ctx.beginPath();
-      ctx.moveTo(tipX, 0);
-      ctx.lineTo(shoulderX, -wingW);
-      ctx.lineTo(tailX, 0);
-      ctx.lineTo(shoulderX, wingW);
+      ctx.moveTo(s * 1.05, 0);
+      ctx.lineTo(s * 0.14, -wingW);
+      ctx.lineTo(-s * 0.95, 0);
+      ctx.lineTo(s * 0.14, wingW);
       ctx.closePath();
       ctx.fill();
     }

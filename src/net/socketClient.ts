@@ -8,15 +8,19 @@ import type {
   PechContactReport,
   PechResolvedPayload,
   PlayerLoadout,
+  QueueMatchedPayload,
   QuickCalloutText,
   RoomActionResult,
   RoomStatePayload,
   RoundStartPayload,
   ServerPechPayload,
+  ServerStatsPayload,
 } from '../types/multiplayer';
 
 export interface SocketListeners {
   onConnectionChange?: (connected: boolean) => void;
+  onServerStats?: (stats: ServerStatsPayload) => void;
+  onQueueMatched?: (payload: QueueMatchedPayload) => void;
   onRoomState?: (room: RoomStatePayload) => void;
   onRoundStart?: (payload: RoundStartPayload) => void;
   onWindSync?: (wind: NetWindPayload) => void;
@@ -77,6 +81,14 @@ export class MultiplayerClient {
 
     socket.on('disconnect', () => {
       this.listeners.onConnectionChange?.(false);
+    });
+
+    socket.on('server:stats', (stats: ServerStatsPayload) => {
+      this.listeners.onServerStats?.(stats);
+    });
+
+    socket.on('queue:matched', (payload: QueueMatchedPayload) => {
+      this.listeners.onQueueMatched?.(payload);
     });
 
     socket.on('room:state', (room: RoomStatePayload) => {
@@ -191,6 +203,24 @@ export class MultiplayerClient {
 
   public leaveRoom(): void {
     this.socket?.emit('room:leave');
+  }
+
+  public joinQueue(clientId: string, nickname: string, loadout: PlayerLoadout): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (!this.socket?.connected) {
+        resolve(false);
+        return;
+      }
+      this.socket.emit(
+        'queue:join',
+        { clientId, nickname, loadout },
+        (res: { ok?: boolean }) => resolve(Boolean(res?.ok))
+      );
+    });
+  }
+
+  public leaveQueue(): void {
+    this.socket?.emit('queue:leave');
   }
 
   public sendPlayerState(snap: KiteNetSnapshot): void {

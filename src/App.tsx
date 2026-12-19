@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CareerModal } from './components/CareerModal';
 import { FriendsLobbyModal } from './components/FriendsLobbyModal';
 import { HUD } from './components/HUD';
+import { KiteStudioModal } from './components/KiteStudioModal';
 import { PauseModal } from './components/PauseModal';
 import { ResultModal } from './components/ResultModal';
 import { ShopModal } from './components/ShopModal';
@@ -9,16 +10,18 @@ import { TitleScreen } from './components/TitleScreen';
 import {
   createDefaultProgress,
   getOrCreateClientId,
+  loadCustomDesign,
   loadNickname,
   saveNickname,
 } from './data/storage';
 import { GameEngine } from './engine/GameEngine';
 import { MultiplayerClient } from './net/socketClient';
-import type { HUDSnapshot, PlayerProgress } from './types/game';
+import type { CustomKiteDesign, HUDSnapshot, PlayerProgress } from './types/game';
 import type {
   PlayerLoadout,
   PlayerSlot,
   RoomStatePayload,
+  ServerStatsPayload,
 } from './types/multiplayer';
 
 const INITIAL_HUD: HUDSnapshot = {
@@ -71,10 +74,19 @@ export function App() {
 
   const [hud, setHud] = useState<HUDSnapshot>(INITIAL_HUD);
   const [progress, setProgress] = useState<PlayerProgress>(() => createDefaultProgress());
+  const [customDesign, setCustomDesign] = useState<CustomKiteDesign>(() => loadCustomDesign());
 
-  // Multiplayer UI state
+  // Multiplayer & matchmaking UI state
   const [mpConnected, setMpConnected] = useState(false);
   const [mpPingMs, setMpPingMs] = useState(0);
+  const [serverStats, setServerStats] = useState<ServerStatsPayload>({
+    onlineCount: 1,
+    queueingCount: 0,
+    activeRooms: 0,
+  });
+  const [queueing, setQueueing] = useState(false);
+  const [queueElapsedSec, setQueueElapsedSec] = useState(0);
+  const [connectingElapsedSec, setConnectingElapsedSec] = useState(0);
   const [mpRoom, setMpRoom] = useState<RoomStatePayload | null>(null);
   const [mpSlot, setMpSlot] = useState<PlayerSlot | null>(null);
   const [mpError, setMpError] = useState<string | null>(null);
@@ -84,12 +96,38 @@ export function App() {
 
   const getCurrentLoadout = (): PlayerLoadout => {
     const p = engineRef.current?.getProgress() ?? progress;
+    const design = engineRef.current?.getCustomDesign() ?? customDesign;
     return {
       kiteId: p.equippedKite,
       manjhaId: p.equippedManjha,
       firkiId: p.equippedFirki,
+      customDesign: design,
     };
   };
+
+  // Track elapsed cold-start connecting time while Chhat Duel lobby is open
+  useEffect(() => {
+    if (hud.screen !== 'friends_lobby' || mpConnected) {
+      setConnectingElapsedSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setConnectingElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hud.screen, mpConnected]);
+
+  // Track elapsed matchmaking search time (reveals 20s AI Ustad fallback)
+  useEffect(() => {
+    if (!queueing) {
+      setQueueElapsedSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setQueueElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [queueing]);
 
   const ensureSocketConnected = (): MultiplayerClient => {
     if (!mpClientRef.current) {
@@ -100,7 +138,6 @@ export function App() {
       onConnectionChange: (connected) => {
         setMpConnected(connected);
         if (connected && roomRef.current && mySlotRef.current !== null) {
-          // Seamless reconnect into active room using persistent clientId
           void client.joinRoom(
             roomRef.current.code,
             clientIdRef.current,
@@ -108,6 +145,18 @@ export function App() {
             getCurrentLoadout()
           );
         }
+      },
+      onServerStats: (stats) => {
+        setServerStats(stats);
+      },
+      onQueueMatched: (payload) => {
+        setQueueing(false);
+        setMpError(null);
+        mySlotRef.current = payload.slot;
+        roomRef.current = payload.room;
+        setMpSlot(payload.slot);
+        setMpRoom(payload.room);
+        engineRef.current?.syncRoomMetadata(payload.room, payload.slot);
       },
       onPing: (rttMs) => {
         setMpPingMs(rttMs);
@@ -168,7 +217,6 @@ export function App() {
     engineRef.current = engine;
     engine.start();
 
-    // Auto-route directly to Chhat Duel join flow if opened via ?room=XXXX invite link!
     if (initialJoinCode) {
       ensureSocketConnected();
       engine.openScreen('friends_lobby');
@@ -195,8 +243,42 @@ export function App() {
     saveNickname(clipped);
   };
 
+  const handleSaveCustomDesign = (design: CustomKiteDesign) => {
+    const saved = engineRef.current?.setCustomDesign(design) ?? design;
+    setCustomDesign(saved);
+    if (mpRoom && mpClientRef.current?.isConnected()) {
+      mpClientRef.current.updateProfile(nickname, {
+        ...getCurrentLoadout(),
+        customDesign: saved,
+      });
+    }
+  };
+
+  const handleFindPublicMatch = async () => {
+    setMpError(null);
+    const client = ensureSocketConnected();
+    const ok = await client.joinQueue(clientIdRef.current, nickname, getCurrentLoadout());
+    if (!ok) {
+      setMpError('Still connecting to server. Please try again in a second.');
+      return;
+    }
+    setQueueing(true);
+  };
+
+  const handleCancelQueue = () => {
+    mpClientRef.current?.leaveQueue();
+    setQueueing(false);
+  };
+
+  const handleFallbackAiDuel = () => {
+    mpClientRef.current?.leaveQueue();
+    setQueueing(false);
+    engineRef.current?.startQuickDuel();
+  };
+
   const handleCreateRoom = async () => {
     setMpError(null);
+    setQueueing(false);
     setMpBusy(true);
     const client = ensureSocketConnected();
     const res = await client.createRoom(
@@ -218,6 +300,7 @@ export function App() {
 
   const handleJoinRoom = async (code: string) => {
     setMpError(null);
+    setQueueing(false);
     setMpBusy(true);
     const client = ensureSocketConnected();
     const res = await client.joinRoom(
@@ -236,14 +319,15 @@ export function App() {
     setMpSlot(res.slot);
     setMpRoom(res.room);
     engineRef.current?.syncRoomMetadata(res.room, res.slot);
-    // Clear ?room= query param gently so reload doesn't unexpectedly lock navigation
     if (window.location.search.includes('room=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   };
 
   const handleLeaveRoom = () => {
+    mpClientRef.current?.leaveQueue();
     mpClientRef.current?.leaveRoom();
+    setQueueing(false);
     roomRef.current = null;
     mySlotRef.current = null;
     setMpRoom(null);
@@ -253,7 +337,7 @@ export function App() {
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-950 select-none">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950 select-none">
       {/* Live DPR-Scaled Game Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair" />
 
@@ -268,6 +352,7 @@ export function App() {
           onOpenCareer={() => engineRef.current?.openScreen('career')}
           onBattleRoyale={() => engineRef.current?.startBattleRoyale()}
           onOpenShop={() => engineRef.current?.openScreen('shop')}
+          onOpenStudio={() => engineRef.current?.openScreen('studio')}
           onToggleMute={() => engineRef.current?.toggleMute()}
         />
       )}
@@ -276,6 +361,10 @@ export function App() {
         <FriendsLobbyModal
           connected={mpConnected}
           pingMs={mpPingMs}
+          serverStats={serverStats}
+          queueing={queueing}
+          queueElapsedSec={queueElapsedSec}
+          connectingElapsedSec={connectingElapsedSec}
           room={mpRoom}
           mySlot={mpSlot}
           nickname={nickname}
@@ -284,11 +373,23 @@ export function App() {
           error={mpError}
           busy={mpBusy}
           onNicknameChange={handleNicknameChange}
+          onFindPublicMatch={() => void handleFindPublicMatch()}
+          onCancelQueue={handleCancelQueue}
+          onFallbackAiDuel={handleFallbackAiDuel}
           onCreateRoom={() => void handleCreateRoom()}
           onJoinRoom={(code) => void handleJoinRoom(code)}
           onUpdateSettings={(s) => mpClientRef.current?.updateSettings(s)}
           onToggleReady={(ready) => mpClientRef.current?.setReady(ready)}
           onLeaveRoom={handleLeaveRoom}
+          onClose={() => engineRef.current?.openScreen('title')}
+        />
+      )}
+
+      {hud.screen === 'studio' && (
+        <KiteStudioModal
+          equippedKite={progress.equippedKite}
+          initialDesign={customDesign}
+          onSave={handleSaveCustomDesign}
           onClose={() => engineRef.current?.openScreen('title')}
         />
       )}
@@ -307,6 +408,7 @@ export function App() {
           onBuyOrEquipKite={(id) => engineRef.current?.buyOrEquipKite(id) ?? false}
           onBuyOrEquipManjha={(id) => engineRef.current?.buyOrEquipManjha(id) ?? false}
           onBuyOrEquipFirki={(id) => engineRef.current?.buyOrEquipFirki(id) ?? false}
+          onOpenStudio={() => engineRef.current?.openScreen('studio')}
           onClose={() => engineRef.current?.openScreen('title')}
         />
       )}
@@ -338,6 +440,7 @@ export function App() {
       {hud.screen === 'result' && hud.result && (
         <ResultModal
           result={hud.result}
+          playerNickname={nickname}
           rematchCountdownSec={mpRoom?.status === 'countdown' ? mpRoom.countdownSec : 0}
           onReplay={() => engineRef.current?.restartCurrentMatch()}
           onRematch={() => mpClientRef.current?.voteRematch()}

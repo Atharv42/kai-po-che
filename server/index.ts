@@ -9,11 +9,14 @@ import type {
   PechResolvedPayload,
   PlayerLoadout,
   PlayerSlot,
+  QueueMatchedPayload,
   QuickCalloutText,
   RoomActionResult,
   RoundStartPayload,
+  ServerStatsPayload,
 } from '../src/types/multiplayer.ts';
 import { QUICK_CALLOUTS } from '../src/types/multiplayer.ts';
+import { Matchmaker } from './matchmaker.ts';
 import {
   ingestPlayerSnapshot,
   resetRoundSimulation,
@@ -46,7 +49,81 @@ const io = new Server(httpServer, {
 });
 
 const rooms = new RoomManager();
+const matchmaker = new Matchmaker();
 const ALLOWED_CALLOUTS = new Set<QuickCalloutText>(QUICK_CALLOUTS);
+
+function emitServerStats(): void {
+  const stats: ServerStatsPayload = {
+    onlineCount: io.engine.clientsCount,
+    queueingCount: matchmaker.size(),
+    activeRooms: rooms.getRoomCount(),
+  };
+  io.emit('server:stats', stats);
+}
+
+function tryPairQueue(): void {
+  while (matchmaker.size() >= 2) {
+    const pair = matchmaker.popMatchPair();
+    if (!pair) break;
+    const s0 = io.sockets.sockets.get(pair.p0.socketId);
+    const s1 = io.sockets.sockets.get(pair.p1.socketId);
+    // Skip disconnected sockets cleanly by re-queueing any still-alive partner
+    if (!s0 && s1) {
+      matchmaker.enqueue(pair.p1);
+      continue;
+    }
+    if (s0 && !s1) {
+      matchmaker.enqueue(pair.p0);
+      continue;
+    }
+    if (!s0 || !s1) continue;
+
+    const room = rooms.createRoom(
+      pair.p0.socketId,
+      pair.p0.clientId,
+      pair.p0.nickname,
+      pair.p0.loadout
+    );
+    room.themeId = pair.themeId;
+    room.format = 'single';
+    const joined = rooms.joinRoom(
+      room.code,
+      pair.p1.socketId,
+      pair.p1.clientId,
+      pair.p1.nickname,
+      pair.p1.loadout
+    );
+    if (!joined.ok) {
+      rooms.deleteRoom(room.code);
+      continue;
+    }
+
+    void s0.join(room.code);
+    void s1.join(room.code);
+
+    if (room.players[0]) room.players[0].ready = true;
+    if (room.players[1]) room.players[1].ready = true;
+    rooms.startMatchCountdown(room, true);
+
+    const serialized = rooms.serialize(room);
+    const match0: QueueMatchedPayload = {
+      code: room.code,
+      slot: 0,
+      room: serialized,
+      opponentName: room.players[1]?.nickname ?? 'Opponent',
+    };
+    const match1: QueueMatchedPayload = {
+      code: room.code,
+      slot: 1,
+      room: serialized,
+      opponentName: room.players[0]?.nickname ?? 'Opponent',
+    };
+    s0.emit('queue:matched', match0);
+    s1.emit('queue:matched', match1);
+    emitRoomState(room);
+    emitServerStats();
+  }
+}
 
 function emitRoomState(room: ServerRoom): void {
   io.to(room.code).emit('room:state', rooms.serialize(room));
@@ -69,18 +146,51 @@ function startRound(room: ServerRoom): void {
 }
 
 io.on('connection', (socket) => {
+  emitServerStats();
+
+  socket.on(
+    'queue:join',
+    (
+      payload: { clientId: string; nickname?: string; loadout?: Partial<PlayerLoadout> },
+      ack?: (res: { ok: boolean }) => void
+    ) => {
+      // Leave any existing room before entering public matchmaking
+      const prev = rooms.leaveRoom(socket.id);
+      if (prev.room) emitRoomState(prev.room);
+
+      matchmaker.enqueue({
+        socketId: socket.id,
+        clientId: payload?.clientId || socket.id,
+        nickname: payload?.nickname ?? '',
+        loadout: payload?.loadout,
+        joinedAt: Date.now(),
+      });
+      ack?.({ ok: true });
+      emitServerStats();
+      tryPairQueue();
+    }
+  );
+
+  socket.on('queue:leave', () => {
+    if (matchmaker.removeBySocket(socket.id)) {
+      emitServerStats();
+    }
+  });
+
   socket.on(
     'room:create',
     (
       payload: { clientId: string; nickname?: string; loadout?: Partial<PlayerLoadout> },
       ack?: (res: RoomActionResult) => void
     ) => {
+      matchmaker.removeBySocket(socket.id);
       const clientId = payload?.clientId || socket.id;
       const room = rooms.createRoom(socket.id, clientId, payload?.nickname, payload?.loadout);
       void socket.join(room.code);
       const serialized = rooms.serialize(room);
       ack?.({ ok: true, code: room.code, slot: 0, room: serialized });
       emitRoomState(room);
+      emitServerStats();
     }
   );
 
@@ -219,14 +329,17 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    matchmaker.removeBySocket(socket.id);
     const { room } = rooms.handleDisconnect(socket.id);
     if (room) emitRoomState(room);
+    emitServerStats();
   });
 });
 
 // 20 Hz Authoritative Simulation & Timers Loop
 const TICK_MS = 50;
 let windBroadcastAccum = 0;
+let statsBroadcastAccum = 0;
 let sweepAccum = 0;
 
 const tickInterval = setInterval(() => {
@@ -234,6 +347,12 @@ const tickInterval = setInterval(() => {
   windBroadcastAccum += dt;
   const shouldBroadcastWind = windBroadcastAccum >= 0.25;
   if (shouldBroadcastWind) windBroadcastAccum = 0;
+
+  statsBroadcastAccum += dt;
+  if (statsBroadcastAccum >= 4.0) {
+    statsBroadcastAccum = 0;
+    emitServerStats();
+  }
 
   sweepAccum += dt;
   if (sweepAccum >= 60) {

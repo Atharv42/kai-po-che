@@ -1,5 +1,5 @@
 import { FIRKI_CATALOG, KITE_CATALOG, MANJHA_CATALOG } from '../src/data/catalog.ts';
-import type { ThemeId } from '../src/types/game.ts';
+import type { CustomKiteDesign, KitePatternStyle, KiteTailStyle, ThemeId } from '../src/types/game.ts';
 import type {
   MatchFormat,
   PlayerLoadout,
@@ -38,6 +38,14 @@ export interface ServerRoom {
 }
 
 const VALID_THEMES: Set<ThemeId> = new Set(['ahmedabad', 'delhi', 'jaipur']);
+const VALID_PATTERNS: Set<KitePatternStyle> = new Set([
+  'diamond',
+  'stripes',
+  'sunburst',
+  'polka',
+  'tricolor',
+]);
+const VALID_TAILS: Set<KiteTailStyle> = new Set(['ribbon', 'tassels', 'lantern']);
 
 function sanitizeNickname(raw: string | undefined, slot: PlayerSlot): string {
   const cleaned = (raw ?? '').replace(/[^\w\s-]/g, '').trim().slice(0, 16);
@@ -45,16 +53,39 @@ function sanitizeNickname(raw: string | undefined, slot: PlayerSlot): string {
   return slot === 0 ? 'Player 1' : 'Player 2';
 }
 
+function sanitizeCustomDesign(raw: Partial<CustomKiteDesign> | undefined): CustomKiteDesign | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const hexOk = (c: unknown): c is string =>
+    typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+  return {
+    primaryColor: hexOk(raw.primaryColor) ? raw.primaryColor : '#f97316',
+    secondaryColor: hexOk(raw.secondaryColor) ? raw.secondaryColor : '#fde047',
+    pattern: raw.pattern && VALID_PATTERNS.has(raw.pattern) ? raw.pattern : 'diamond',
+    tailStyle: raw.tailStyle && VALID_TAILS.has(raw.tailStyle) ? raw.tailStyle : 'ribbon',
+    slogan:
+      typeof raw.slogan === 'string'
+        ? raw.slogan.replace(/[^\w\s!?.-]/g, '').trim().slice(0, 12)
+        : '',
+  };
+}
+
 export function sanitizeLoadout(raw: Partial<PlayerLoadout> | undefined): PlayerLoadout {
   const kiteId = raw?.kiteId && raw.kiteId in KITE_CATALOG ? raw.kiteId : 'patang';
   const manjhaId = raw?.manjhaId && raw.manjhaId in MANJHA_CATALOG ? raw.manjhaId : 'saddi';
   const firkiId = raw?.firkiId && raw.firkiId in FIRKI_CATALOG ? raw.firkiId : 'bamboo';
-  return { kiteId, manjhaId, firkiId };
+  const customDesign = sanitizeCustomDesign(raw?.customDesign);
+  return customDesign
+    ? { kiteId, manjhaId, firkiId, customDesign }
+    : { kiteId, manjhaId, firkiId };
 }
 
 export class RoomManager {
   private rooms = new Map<string, ServerRoom>();
   private socketToRoom = new Map<string, { code: string; slot: PlayerSlot }>();
+
+  public getRoomCount(): number {
+    return this.rooms.size;
+  }
 
   public getAllRooms(): IterableIterator<ServerRoom> {
     return this.rooms.values();

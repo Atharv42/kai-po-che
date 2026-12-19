@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import {
   CheckCircle2,
   Coins,
   Home,
+  Loader2,
   RotateCcw,
+  Share2,
   Star,
   Trophy,
   XCircle,
@@ -10,9 +13,11 @@ import {
 } from 'lucide-react';
 import { CAREER_STAGES } from '../data/catalog';
 import type { MatchResult } from '../types/game';
+import { shareOrDownloadVictoryCard } from '../utils/victoryCard';
 
 interface Props {
   result: MatchResult;
+  playerNickname?: string;
   rematchCountdownSec?: number;
   onReplay: () => void;
   onRematch?: () => void;
@@ -23,6 +28,7 @@ interface Props {
 
 export function ResultModal({
   result,
+  playerNickname = '',
   rematchCountdownSec = 0,
   onReplay,
   onRematch,
@@ -31,6 +37,20 @@ export function ResultModal({
   onHome,
 }: Props) {
   const mp = result.multiplayer;
+  const [sharing, setSharing] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const canShareCard = Boolean(mp || result.victory);
+
+  const handleShareCard = async () => {
+    setSharing(true);
+    setShareMsg(null);
+    const outcome = await shareOrDownloadVictoryCard(result, playerNickname);
+    setSharing(false);
+    if (outcome === 'downloaded') setShareMsg('Victory Card PNG downloaded!');
+    else if (outcome === 'shared') setShareMsg('Ready to share!');
+    else setShareMsg('Could not generate card.');
+    window.setTimeout(() => setShareMsg(null), 2600);
+  };
   const currentIdx = result.stageId
     ? CAREER_STAGES.findIndex((s) => s.id === result.stageId)
     : -1;
@@ -108,6 +128,23 @@ export function ResultModal({
           <Coins className="h-4 w-4 text-amber-400" />
           +{result.stats.coinsEarned} Coins Earned
         </div>
+
+        {/* Shareable 1080x1350 Victory Card (Web Share API + Desktop PNG fallback) */}
+        {canShareCard && (
+          <div className="mt-2.5">
+            <button
+              onClick={() => void handleShareCard()}
+              disabled={sharing}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-fuchsia-300/45 bg-gradient-to-r from-fuchsia-600/35 via-rose-500/30 to-amber-500/35 py-2 text-xs font-extrabold text-white transition hover:scale-[1.01] hover:border-amber-300/70 disabled:opacity-60"
+            >
+              {sharing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5 text-amber-300" />}
+              {sharing ? 'Generating 1080×1350 Card...' : 'Share Victory Card'}
+            </button>
+            {shareMsg && (
+              <div className="mt-1 text-[10px] font-bold text-emerald-300">{shareMsg}</div>
+            )}
+          </div>
+        )}
 
         {/* Objective Recap in Career Mode */}
         {result.objectives.length > 0 && (

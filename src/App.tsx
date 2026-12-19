@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { CareerModal } from './components/CareerModal';
 import { FriendsLobbyModal } from './components/FriendsLobbyModal';
 import { HUD } from './components/HUD';
@@ -449,6 +450,7 @@ export function App() {
           onHome={() => engineRef.current?.openScreen('title')}
         />
       )}
+      <Analytics />
     </div>
   );
 }
